@@ -86,7 +86,8 @@ class DemoProvider:
     model="synthetic"
     def __init__(self,name,outcomes=None):
         self.name=name;self.outcomes=list(outcomes or [])
-    def complete(self,prompt,max_tokens,*,json_mode=False):
+    def complete(self,prompt,max_tokens,*,json_mode=False,messages=None):
+        # Accept the chat contract but keep synthetic output and usage based on the last prompt.
         if self.outcomes:
             outcome=self.outcomes.pop(0)
             if isinstance(outcome,ProviderError): raise outcome
