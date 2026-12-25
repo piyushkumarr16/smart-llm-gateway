@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from llm_gateway.api import create_app
 from llm_gateway.core import Circuit, Gateway, Route, TeamPolicy
 from llm_gateway.governance import Ledger, MemoryBucket
-from llm_gateway.providers import HTTPProvider, ProviderError
+from llm_gateway.providers import DemoProvider, HTTPProvider, ProviderError
 
 TOKEN = "test-token-abcdefghijklmnopqrstuvwxyz"
 HISTORY = [{"role":"system","content":"Be brief."},
@@ -58,6 +58,22 @@ class CompatTests(unittest.TestCase):
         usage=self.client.get("/v1/usage",headers=self.headers).json()
         self.assertEqual(usage["attempts"],2)
         self.assertEqual(usage["unknown_attempts"],1)
+
+    def test_demo_provider_accepts_chat_history(self):
+        gateway = Gateway([Route(DemoProvider("demo"))],
+                          Ledger(Path(self.tmp.name)/"demo.sqlite"),
+                          MemoryBucket(capacity=50), {"team":TeamPolicy(10000,10000)})
+        with TestClient(create_app(gateway, {TOKEN:"team"})) as client:
+            r = client.post("/v1/chat/completions", json=self.body, headers=self.headers)
+        self.assertEqual(r.status_code, 200, r.text)
+        data = r.json()
+        self.assertEqual(data["choices"][0]["message"]["content"],
+                         "Synthetic completion: Give a short example.")
+        self.assertEqual(data["usage"], {"prompt_tokens":4, "completion_tokens":6, "total_tokens":10})
+        self.assertEqual(r.headers["X-Gateway-Provider"], "demo")
+        trace = r.headers["X-Gateway-Trace-Id"]
+        self.assertEqual(len(trace), 32)
+        self.assertEqual(data["id"], "chatcmpl-"+trace)
 
     def test_models_and_auth(self):
         self.assertEqual(self.client.get("/v1/models").status_code,401)
